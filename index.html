@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Analizador de Gradiente Geométrico</title>
   <link rel="stylesheet" href="estilos.css">
-    <link rel="stylesheet" href="inicio.css">
+  <link rel="stylesheet" href="inicio.css">
 </head>
 <body>
 
@@ -57,66 +57,175 @@
         <label for="ejemplo">Cargar un ejemplo resuelto</label>
         <select id="ejemplo">
           <option value="">Elegir…</option>
-          <option value="ej17">Ej. 17 pág. 27 (anualidad equivalente)</option>
-          <option value="ej18">Ej. 18 pág. 27 (valor presente)</option>
-          <option value="ej19">Ej. 19 (valor futuro)</option>
-          <option value="pag42">Pág. 42 (hallar el primer pago)</option>
-          <option value="dec">Gradiente decreciente (pizarra)</option>
-          <option value="maq">Máquina: pagos iguales y gradiente</option>
-          <option value="p45">Inversión de 45 000 + gradiente</option>
+          <optgroup label="Modo simple">
+            <option value="lib1">Libro 1 · Planta de energía (valor presente)</option>
+            <option value="lib2">Libro 2 · Cuenta de jubilación (primer pago)</option>
+            <option value="ej17">Ej. 17 pág. 27 (anualidad equivalente)</option>
+            <option value="ej19">Ej. 19 (valor futuro)</option>
+            <option value="pag42">Pág. 42 (hallar el primer pago)</option>
+            <option value="prop2">Pág. 42, ejercicio 2 (hallar n)</option>
+            <option value="dec">Gradiente decreciente (pizarra)</option>
+            <option value="bonos">Bonos · 2 % de las ventas</option>
+          </optgroup>
+          <optgroup label="Modo avanzado">
+            <option value="ej18">Ej. 18 pág. 27 (valor presente)</option>
+            <option value="maq">Máquina: pagos iguales y gradiente</option>
+            <option value="p45">Inversión de 45 000 + gradiente</option>
+            <option value="adit">Aditivo químico (inversión + pagos iguales + gradiente)</option>
+            <option value="olivares">Sr. Olivares (becas)</option>
+            <option value="ingeg" id="optIngEg">Ingresos vs egresos (mensual)</option>
+          </optgroup>
         </select>
 
         <fieldset>
-          <legend>Tipo de gradiente</legend>
+          <legend>Modo de cálculo</legend>
           <div class="seg two">
-            <div><input type="radio" name="dir" id="d1" value="cre" checked><label for="d1">Creciente (G.G.C.)</label></div>
-            <div><input type="radio" name="dir" id="d2" value="dec"><label for="d2">Decreciente (G.G.D.)</label></div>
+            <div><input type="radio" name="modo" id="md1" value="simple" checked><label for="md1">Modo simple</label></div>
+            <div><input type="radio" name="modo" id="md2" value="avanzado"><label for="md2">Modo avanzado</label></div>
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Dato que conoces</legend>
-          <div class="seg">
-            <div><input type="radio" name="mode" id="m1" value="A" checked><label for="m1">Primer pago A₁</label></div>
-            <div><input type="radio" name="mode" id="m2" value="P"><label for="m2">Valor presente P</label></div>
-            <div><input type="radio" name="mode" id="m3" value="F"><label for="m3">Valor futuro F</label></div>
+        <!-- ============ MODO SIMPLE ============ -->
+        <div id="panSimple">
+          <fieldset>
+            <legend>Tipo de gradiente</legend>
+            <div class="seg two">
+              <div><input type="radio" name="dir" id="d1" value="cre" checked><label for="d1">Creciente (G.G.C.)</label></div>
+              <div><input type="radio" name="dir" id="d2" value="dec"><label for="d2">Decreciente (G.G.D.)</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>¿Qué quieres hallar?</legend>
+            <div class="seg two">
+              <div><input type="radio" name="hallar" id="h1" value="P" checked><label for="h1">Valor presente P</label></div>
+              <div><input type="radio" name="hallar" id="h2" value="F"><label for="h2">Valor futuro F</label></div>
+              <div><input type="radio" name="hallar" id="h3" value="A"><label for="h3">Primer pago A₁</label></div>
+              <div><input type="radio" name="hallar" id="h4" value="n"><label for="h4">Número de pagos n</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset id="fsBase" hidden>
+            <legend>Con base en</legend>
+            <div class="seg two">
+              <div><input type="radio" name="base" id="b1" value="P" checked><label for="b1">Valor presente P</label></div>
+              <div><input type="radio" name="base" id="b2" value="F"><label for="b2">Valor futuro F</label></div>
+            </div>
+          </fieldset>
+
+          <label for="amt" id="amtLbl">Primer pago A₁</label>
+          <input type="text" id="amt" inputmode="decimal" placeholder="Ej.: 1 900">
+          <div id="amt2Wrap" hidden>
+            <label for="amt2" id="amt2Lbl">Valor presente total P (período 0)</label>
+            <input type="text" id="amt2" inputmode="decimal" placeholder="Ej.: 30 000">
           </div>
-        </fieldset>
 
-        <label for="amt" id="amtLbl">Primer pago A₁</label>
-        <input type="text" id="amt" inputmode="decimal" placeholder="Ej.: 1 900">
+          <div class="row2">
+            <div><label for="g">Gradiente g</label><div class="pc"><input type="text" id="g" inputmode="decimal" placeholder="11"><span>%</span></div></div>
+            <div><label for="i">Tasa de interés i</label><div class="pc"><input type="text" id="i" inputmode="decimal" placeholder="12"><span>%</span></div></div>
+          </div>
+          <div class="row2">
+            <div id="nWrap"><label for="n">Número de pagos n</label><input type="text" id="n" inputmode="numeric" placeholder="8"></div>
+            <div><label for="unidad">Período</label>
+              <select id="unidad"><option value="año">Año</option><option value="mes">Mes</option><option value="trimestre">Trimestre</option><option value="semestre">Semestre</option></select>
+            </div>
+          </div>
 
-        <div class="row2">
-          <div><label for="g">Gradiente g</label><div class="pc"><input type="text" id="g" inputmode="decimal" placeholder="11"><span>%</span></div></div>
-          <div><label for="i">Tasa de interés i</label><div class="pc"><input type="text" id="i" inputmode="decimal" placeholder="12"><span>%</span></div></div>
+          <fieldset>
+            <legend>El primer pago ocurre</legend>
+            <div class="seg two">
+              <div><input type="radio" name="tim" id="t1" value="fin" checked><label for="t1">Al final del período 1</label></div>
+              <div><input type="radio" name="tim" id="t2" value="hoy"><label for="t2">Hoy (período 0)</label></div>
+            </div>
+          </fieldset>
         </div>
-        <div class="row2">
-          <div><label for="n">Número de pagos n</label><input type="text" id="n" inputmode="numeric" placeholder="8"></div>
-          <div><label for="unidad">Período</label>
-            <select id="unidad"><option value="año">Año</option><option value="mes">Mes</option><option value="trimestre">Trimestre</option><option value="semestre">Semestre</option></select>
+
+        <!-- ============ MODO AVANZADO ============ -->
+        <div id="panAvz" hidden>
+          <fieldset>
+            <legend>Tipo de problema</legend>
+            <div class="seg two">
+              <div><input type="radio" name="avz" id="av1" value="comb" checked><label for="av1">Combinado</label></div>
+              <div><input type="radio" name="avz" id="av2" value="cmp"><label for="av2">Ingresos vs egresos</label></div>
+            </div>
+          </fieldset>
+
+          <div id="avComb">
+            <small>Inversión inicial, pagos iguales y luego un gradiente geométrico. Los pagos son al final de cada período.</small>
+            <label for="c_i0">Inversión inicial (período 0)</label>
+            <input type="text" id="c_i0" inputmode="decimal" placeholder="0">
+            <label for="c_ac">Pagos iguales (períodos 1 a s − 1)</label>
+            <input type="text" id="c_ac" inputmode="decimal" placeholder="0">
+            <div class="row2">
+              <div><label for="c_s">El gradiente empieza en el período s</label><input type="text" id="c_s" inputmode="numeric" placeholder="1"></div>
+              <div><label for="c_n">Último período N</label><input type="text" id="c_n" inputmode="numeric" placeholder="13"></div>
+            </div>
+            <label for="c_a1">Primer término del gradiente A₁</label>
+            <input type="text" id="c_a1" inputmode="decimal" placeholder="Ej.: 7 000">
+            <fieldset>
+              <legend>Tipo de gradiente</legend>
+              <div class="seg two">
+                <div><input type="radio" name="cdir" id="cd1" value="cre" checked><label for="cd1">Creciente (G.G.C.)</label></div>
+                <div><input type="radio" name="cdir" id="cd2" value="dec"><label for="cd2">Decreciente (G.G.D.)</label></div>
+              </div>
+            </fieldset>
+            <div class="row2">
+              <div><label for="c_g">Gradiente g</label><div class="pc"><input type="text" id="c_g" inputmode="decimal" placeholder="15"><span>%</span></div></div>
+              <div><label for="c_sv">Valor de salvamento</label><input type="text" id="c_sv" inputmode="decimal" placeholder="0"></div>
+            </div>
+            <small>El salvamento se recibe en el período N y se resta del costo.</small>
+          </div>
+
+          <div id="avCmp" hidden>
+            <small>Ingresos con gradiente geométrico frente a egresos. Se calcula el valor futuro de cada uno y su diferencia.</small>
+            <label for="m_n">Número de períodos n</label>
+            <input type="text" id="m_n" inputmode="numeric" placeholder="48">
+            <fieldset>
+              <legend>Ingresos (gradiente geométrico)</legend>
+              <label for="m_ia">Ingreso inicial A₁</label>
+              <input type="text" id="m_ia" inputmode="decimal" placeholder="Ej.: 30 000">
+              <div class="row2">
+                <div><label for="m_ig">Gradiente g</label><div class="pc"><input type="text" id="m_ig" inputmode="decimal" placeholder="3"><span>%</span></div></div>
+                <div class="seg two" style="align-self:end">
+                  <div><input type="radio" name="idir" id="id1" value="cre" checked><label for="id1">Crece</label></div>
+                  <div><input type="radio" name="idir" id="id2" value="dec"><label for="id2">Decrece</label></div>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Egresos</legend>
+              <select id="m_et" aria-label="Tipo de egresos">
+                <option value="geo">Gradiente geométrico</option>
+                <option value="const">Constantes</option>
+                <option value="arit">Gradiente aritmético</option>
+              </select>
+              <label for="m_ea">Egreso inicial</label>
+              <input type="text" id="m_ea" inputmode="decimal" placeholder="Ej.: 15 000">
+              <div id="wEgGeo">
+                <div class="row2">
+                  <div><label for="m_eg">Gradiente g</label><div class="pc"><input type="text" id="m_eg" inputmode="decimal" placeholder="5"><span>%</span></div></div>
+                  <div class="seg two" style="align-self:end">
+                    <div><input type="radio" name="edir" id="ed1" value="cre" checked><label for="ed1">Crece</label></div>
+                    <div><input type="radio" name="edir" id="ed2" value="dec"><label for="ed2">Decrece</label></div>
+                  </div>
+                </div>
+              </div>
+              <div id="wEgAr" hidden>
+                <label for="m_gar">Aumento fijo G por período</label>
+                <input type="text" id="m_gar" inputmode="decimal" placeholder="Ej.: 1 000">
+              </div>
+            </fieldset>
+          </div>
+
+          <div class="row2">
+            <div><label for="a_i">Tasa de interés i</label><div class="pc"><input type="text" id="a_i" inputmode="decimal" placeholder="12"><span>%</span></div></div>
+            <div><label for="a_unidad">Período</label>
+              <select id="a_unidad"><option value="año">Año</option><option value="mes">Mes</option><option value="trimestre">Trimestre</option><option value="semestre">Semestre</option></select>
+            </div>
           </div>
         </div>
-
-        <fieldset>
-          <legend>El primer pago ocurre</legend>
-          <div class="seg two">
-            <div><input type="radio" name="tim" id="t1" value="fin" checked><label for="t1">Al final del período 1</label></div>
-            <div><input type="radio" name="tim" id="t2" value="hoy"><label for="t2">Hoy (período 0)</label></div>
-          </div>
-        </fieldset>
       </div>
 
-      <details class="box" id="boxOpc">
-        <summary>Opciones adicionales</summary>
-        <label for="k">Pagos iguales antes del gradiente (períodos)</label>
-        <input type="text" id="k" inputmode="numeric" placeholder="0">
-        <small>Si los primeros k pagos son iguales y luego empieza el gradiente. El primer pago con gradiente será A(1±g).</small>
-        <div class="row2">
-          <div><label for="i0">Pago inicial (período 0)</label><input type="text" id="i0" inputmode="decimal" placeholder="0"></div>
-          <div><label for="sv">Valor de salvamento</label><input type="text" id="sv" inputmode="decimal" placeholder="0"></div>
-        </div>
-        <small>Se toman como costos: el pago inicial suma y el salvamento resta.</small>
-      </details>
 
       <div id="msg" class="msg" role="alert" hidden></div>
       <button type="submit" class="btn primary block" id="btnCalc">Calcular</button>
@@ -185,6 +294,9 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
+<script src="js/config.js"></script>
+<script src="js/formulas.js"></script>
+<script src="js/modo-avanzado.js"></script>
 <script src="app.js"></script>
 <script src="inicio.js"></script>
 </body>
