@@ -10,8 +10,21 @@ const C = { navy:'#12304f', teal:'#0e7c86', amber:'#c98200', grey:'#8793a1', lin
 const UNITS = { 'año':['año','años'], 'mes':['mes','meses'], 'trimestre':['trimestre','trimestres'], 'semestre':['semestre','semestres'] };
 const STORE_KEY = 'gradiente_geometrico_sesion';
 const state = { res: null };
+/* grupos de botones de opción (radios) que se guardan y se limpian */
+const GRUPOS = ['modo','dir','hallar','base','tim','avz','cdir','idir','edir'];
 
-function num(v){ if(v==null) return NaN; v=String(v).trim().replace(/\s/g,'').replace(',','.'); return v===''?NaN:Number(v); }
+/* Lee un número escrito por una persona. Acepta: 1900 · 1 900 · 1.900 · 1.900,50 · 1,900.50 · 12,5 · 12.5
+   Un punto con grupos de 3 cifras (130.000) se toma como separador de miles; si no, coma o punto son decimales.
+   Rechaza texto raro como 1e3 o 0x10. */
+function num(v){
+  if(v==null) return NaN;
+  v=String(v).trim().replace(/\s/g,'');
+  if(v==='') return NaN;
+  if(/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(v)) v=v.replace(/\./g,'').replace(',','.');      // 1.900,50 · 130.000
+  else if(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(v)) v=v.replace(/,/g,'');                       // 1,900.50
+  else v=v.replace(',','.');
+  return /^-?\d+(\.\d+)?$/.test(v)?Number(v):NaN;
+}
 function fmt(x,d=2){
   if(!isFinite(x)) return '—';
   const neg = x<0 && Math.abs(x)>=Math.pow(10,-d)/2;
@@ -28,63 +41,55 @@ function fechaLarga(iso){ if(!iso) return ''; const p=iso.split('-'); return p.l
 function money(meta,x,d=2){ return meta.cur+' '+fmt(x,d); }
 
 /* =====================  motor de cálculo  ===================== */
-function factors(i,g,m,up){
-  if(up && Math.abs(i-g)<1e-12) return {eq:true,Fp:m/(1+i),Ff:m*Math.pow(1+i,m-1)};
-  const gg = up ? g : -g, d = i-gg;
-  return {eq:false,gg,d,
-    Fp:(1-Math.pow(1+gg,m)*Math.pow(1+i,-m))/d,
-    Ff:(Math.pow(1+i,m)-Math.pow(1+gg,m))/d};
-}
-
-function calc(s){
-  const {up,mode,amt,g,i,n,k,i0,sv,hoy}=s;
-  const gg=up?g:-g, m=n-k;
-  const f=factors(i,g,m,up);
-  const sh=hoy?(1+i):1;
-  const partsP=A=>{ const Cc=k>0?A*(1+gg):A; const Pu=k>0?A*(1-Math.pow(1+i,-k))/i:0; const Pg=Cc*f.Fp*Math.pow(1+i,-k); return {C:Cc,Pu,Pg}; };
-  const partsF=A=>{ const Cc=k>0?A*(1+gg):A; const Fu=k>0?A*(Math.pow(1+i,k)-1)/i*Math.pow(1+i,m):0; const Fg=Cc*f.Ff; return {C:Cc,Fu,Fg}; };
-  const q=partsP(1);
-  const K=sh*(q.Pu+q.Pg);
-  const v=Math.pow(1+i,-n), sP=sv*v;
-  let A,PT,FT,Pser;
-  if(mode==='A'){ A=amt; const p=partsP(A); Pser=sh*(p.Pu+p.Pg); PT=i0+Pser-sP; FT=PT*Math.pow(1+i,n); }
-  else if(mode==='P'){ PT=amt; Pser=PT-i0+sP; A=Pser/K; FT=PT*Math.pow(1+i,n); }
-  else { FT=amt; PT=FT*v; Pser=PT-i0+sP; A=Pser/K; }
-  const pP=partsP(A), pF=partsF(A);
-  const Fser=sh*(pF.Fu+pF.Fg);
-  const Aeq=PT*i/(1-Math.pow(1+i,-n));
-  const pays=[];
-  for(let j=1;j<=n;j++){
-    const x=j<=k?A:(k>0?A*Math.pow(1+gg,j-k):A*Math.pow(1+gg,j-1));
-    pays.push({j,t:hoy?j-1:j,x});
-  }
-  return {f,gg,m,sh,K,v,sP,A,PT,FT,Pser,Fser,pP,pF,Aeq,pays,
-    Ku:q.Pu, Kg:q.Pg};
-}
+/* El motor del modo simple (factors y calc) está en js/formulas.js, sin cambios. */
+const { calc } = GGF;
 
 /* =====================  lectura y validación  ===================== */
 function val(name){ return document.querySelector('input[name="'+name+'"]:checked').value; }
-function readForm(){
+function readMeta(unit){
   const g = id => $(id).value;
-  const meta = { empresa:g('empresa').trim(), proyecto:g('proyecto').trim(), analista:g('analista').trim(),
-                 fecha:g('fecha'), cur:(g('moneda').trim()||'$'), unit:g('unidad') };
-  const up=val('dir')==='cre', mode=val('mode'), hoy=val('tim')==='hoy';
-  const opt = id => g(id).trim()===''?0:num(g(id));
-  const raw = { amt:num(g('amt')), g:num(g('g')), i:num(g('i')), n:num(g('n')), k:opt('k'), i0:opt('i0'), sv:opt('sv') };
-  const bad=(field,error)=>({error,field});
-  const names={amt:'el dato conocido',g:'el gradiente g',i:'la tasa de interés i',n:'el número de pagos n',k:'los pagos iguales k',i0:'el pago inicial',sv:'el valor de salvamento'};
-  for(const key of ['amt','g','i','n','k','i0','sv']){
+  return { empresa:g('empresa').trim(), proyecto:g('proyecto').trim(), analista:g('analista').trim(),
+           fecha:g('fecha'), cur:(g('moneda').trim()||'$'), unit };
+}
+/* Devuelve {tipo, s, meta, raw} o {error, field}. tipo: 'simple' | 'comb' | 'cmp' */
+function readForm(){
+  const tipo = val('modo')==='simple' ? 'simple' : val('avz');
+  if(tipo!=='simple'){
+    const rd = GGAvanzado.leer(tipo, UI);
+    if(rd.error) return rd;
+    return { tipo, s:rd.s, meta:readMeta(rd.unit), raw:rd.raw };
+  }
+  const rd = readSimple();
+  if(rd.error) return rd;
+  return { tipo, s:rd.s, meta:readMeta($('unidad').value), raw:rd.raw };
+}
+/* Modo simple: se elige qué hallar (P, F, A₁ o n). El motor calc() siempre parte del primer pago
+   (mode 'A') o de P / F conocidos; para hallar n se despeja primero n con GGF.resolverN. */
+function readSimple(){
+  const g = id => $(id).value, bad=(field,error)=>({error,field});
+  const up=val('dir')==='cre', hallar=val('hallar'), base=val('base'), hoy=val('tim')==='hoy';
+  const T = base==='P' ? 'el valor presente P' : 'el valor futuro F';
+  const names={amt:hallar==='A'?T:'el primer pago A₁', amt2:T, g:'el gradiente g', i:'la tasa de interés i', n:'el número de pagos n'};
+  const raw = { amt:num(g('amt')), amt2:num(g('amt2')), g:num(g('g')), i:num(g('i')), n:num(g('n')) };
+  for(const key of ['amt','g','i'].concat(hallar==='n'?['amt2']:['n'])){
     if(!isFinite(raw[key])) return bad(key,'Revisa '+names[key]+': escribe un número válido.');
   }
   if(raw.amt<=0) return bad('amt','El dato conocido debe ser mayor que 0.');
-  if(!Number.isInteger(raw.n)||raw.n<1||raw.n>600) return bad('n','El número de pagos n debe ser un entero entre 1 y 600.');
-  if(!Number.isInteger(raw.k)||raw.k<0||raw.k>=raw.n) return bad('k','Los pagos iguales k deben ser un entero entre 0 y n − 1.');
+  if(hallar==='n' && raw.amt2<=0) return bad('amt2','El valor conocido ('+T+') debe ser mayor que 0.');
+  if(hallar!=='n' && (!Number.isInteger(raw.n)||raw.n<1||raw.n>600)) return bad('n','El número de pagos n debe ser un entero entre 1 y 600.');
   if(raw.i<=0) return bad('i','La tasa de interés i debe ser mayor que 0.');
   if(raw.g<0) return bad('g','Escribe g como número positivo. Para que la serie baje elige «Decreciente».');
   if(!up && raw.g>=100) return bad('g','En una serie decreciente g debe ser menor que 100 %.');
-  if(raw.i0<0||raw.sv<0) return bad(raw.i0<0?'i0':'sv','El pago inicial y el salvamento no pueden ser negativos.');
-  return { s:{up,mode,hoy,amt:raw.amt,g:raw.g/100,i:raw.i/100,n:raw.n,k:raw.k,i0:raw.i0,sv:raw.sv}, meta,
-           raw:{amt:g('amt'),g:g('g'),i:g('i'),n:g('n'),k:g('k'),i0:g('i0'),sv:g('sv')} };
+  const s = { up, hoy, g:raw.g/100, i:raw.i/100, k:0, i0:0, sv:0, foco:hallar };
+  if(hallar==='n'){
+    const rn = GGF.resolverN({ base, i:s.i, gg:up?s.g:-s.g, A:raw.amt, target:raw.amt2, hoy });
+    if(rn.error) return bad('amt2',rn.error);
+    if(rn.n>600) return bad('amt2','Se necesitarían más de 600 pagos. Revisa los datos.');
+    Object.assign(s,{ mode:'A', amt:raw.amt, n:rn.n, nSolve:{ base, target:raw.amt2, exacto:rn.exacto } });
+  } else {
+    Object.assign(s,{ mode:hallar==='A'?base:'A', amt:raw.amt, n:raw.n });
+  }
+  return { s, raw:{ amt:g('amt'), amt2:g('amt2'), g:g('g'), i:g('i'), n:g('n') } };
 }
 
 /* =====================  textos y etiquetas  ===================== */
@@ -233,6 +238,23 @@ function geoF(Cs,s,r,rep){
   return Cs+' '+br(fr(pw(dec(1+i),m)+' − '+pw(dec(1+r.gg),m),dec(i)+' '+sg+' '+dec(g)));
 }
 
+function pasoN(s,meta){
+  const nv=s.nSolve, i=s.i, gg=s.up?s.g:-s.g, sg=s.up?'−':'+', gm=s.up?'(1+g)':'(1−g)';
+  const T=nv.base, tg=nv.target/(s.hoy?1+i:1);
+  let h='<div class="step"><div class="t">Hallar n</div>';
+  if(s.hoy) h+='<p class="note">Los pagos son al inicio de cada período, por eso se usa '+T+'/(1+i) = '+fmt(tg)+'.</p>';
+  if(Math.abs(i-gg)<1e-10){
+    h+='<div class="math">n = '+fr(T+' (1 + i)','A₁')+' = '+fr(fmt(tg)+' · '+dec(1+i),fmt(s.amt))+'</div>';
+  } else if(T==='P'){
+    h+='<div class="math">n = '+fr('ln '+br('1 − '+T+' (i '+sg+' g) / A₁'),'ln '+br(gm+' / (1+i)'))+'</div>';
+    h+='<div class="math">n = '+fr('ln '+br('1 − '+fmt(tg)+' ('+dec(i)+' '+sg+' '+dec(s.g)+') / '+fmt(s.amt)),'ln '+br(dec(1+gg)+' / '+dec(1+i)))+'</div>';
+  } else {
+    h+='<p class="note">Con el valor futuro no se puede despejar n con una fórmula directa. Se prueba con distintos n (bisección) hasta que A₁ '+br(fr('(1+i)<sup>n</sup> − '+gm+'<sup>n</sup>','i '+sg+' g'))+' = F = '+fmt(tg)+'.</p>';
+  }
+  h+='<div class="math">n = '+fmt(nv.exacto,4)+' &nbsp;→&nbsp; se redondea hacia arriba: <span class="badge">n = '+s.n+' pagos</span></div></div>';
+  return h;
+}
+
 function buildProcedure(s,r,meta,withDiagram){
   const {up,mode,hoy,g,i,n,k,i0,sv}=s;
   const {f,gg,m,A,PT,FT,Pser,Fser,pP,pF,Aeq}=r;
@@ -245,9 +267,10 @@ function buildProcedure(s,r,meta,withDiagram){
 
   h+='<div class="step"><div class="t">Datos</div><div class="data">';
   if(mode==='A') h+='<span>'+Asym+' = '+fmt(A)+' '+esc(meta.cur)+'</span>';
+  if(s.nSolve) h+='<span>'+s.nSolve.base+' = '+fmt(s.nSolve.target)+' '+esc(meta.cur)+'</span>';
   if(mode==='P') h+='<span>P = '+fmt(PT)+' '+esc(meta.cur)+'</span>';
   if(mode==='F') h+='<span>F = '+fmt(FT)+' '+esc(meta.cur)+'</span>';
-  h+='<span>g = '+dec(gP)+' % '+(up?'(creciente)':'(decreciente)')+'</span><span>i = '+dec(iP)+' %</span><span>n = '+n+'</span>';
+  h+='<span>g = '+dec(gP)+' % '+(up?'(creciente)':'(decreciente)')+'</span><span>i = '+dec(iP)+' %</span><span>n = '+n+(s.nSolve?' (calculado)':'')+'</span>';
   if(gseg) h+='<span>k = '+k+' pagos iguales</span><span>m = n − k = '+m+'</span>';
   if(i0) h+='<span>I₀ = '+fmt(i0)+' '+esc(meta.cur)+'</span>';
   if(sv) h+='<span>S = '+fmt(sv)+' '+esc(meta.cur)+'</span>';
@@ -255,6 +278,7 @@ function buildProcedure(s,r,meta,withDiagram){
 
   if(withDiagram) h+='<div class="step"><div class="t">Diagrama de flujo</div><div class="diagram">'+diagram(s,r,meta)+'</div></div>';
 
+  if(s.nSolve) h+=pasoN(s,meta);
   h+='<div class="step"><div class="t">1° Comparar g con i</div><div class="math">g = '+dec(gP)+' % '+(f.eq?'=':'≠')+' i = '+dec(iP)+' % &nbsp;<span class="badge">'+caso+'</span></div></div>';
 
   let fP,fF;
@@ -322,13 +346,14 @@ function buildProcedure(s,r,meta,withDiagram){
 
 /* =====================  resumen, KPI, informe  ===================== */
 function buildKPIs(s,r,meta){
-  const hasExtra=s.i0!==0||s.sv!==0;
+  const hasExtra=s.i0!==0||s.sv!==0, fo=s.foco||'P';
   const card=(cls,l,v,sub)=>'<div class="kpi '+cls+'"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>';
   let h='';
-  h+=card('main','Valor presente'+(hasExtra?' total':''),money(meta,r.PT),'en el período 0');
-  h+=card('','Valor futuro'+(hasExtra?' total':''),money(meta,r.FT),'en el período '+s.n);
+  if(s.nSolve) h+=card('main','Número de pagos n',s.n+' '+(s.n===1?uS(meta):uP(meta)),'exacto: '+dec(s.nSolve.exacto)+', se redondea hacia arriba');
+  h+=card(fo==='P'?'main':'','Valor presente'+(hasExtra?' total':''),money(meta,r.PT),'en el período 0');
+  h+=card(fo==='F'?'main':'','Valor futuro'+(hasExtra?' total':''),money(meta,r.FT),'en el período '+s.n);
   h+=card('','Anualidad equivalente',money(meta,r.Aeq),'por '+uS(meta)+', '+s.n+' pagos');
-  h+=card('',s.k>0?'Pago uniforme A':'Primer pago A₁',money(meta,r.A),s.mode==='A'?'dato del ejercicio':'resultado');
+  h+=card(fo==='A'?'main':'',s.k>0?'Pago uniforme A':'Primer pago A₁',money(meta,r.A),s.mode==='A'?'dato del ejercicio':'resultado');
   h+=card('','Último pago',money(meta,r.pays[s.n-1].x),'período '+r.pays[s.n-1].t);
   return h;
 }
@@ -340,6 +365,7 @@ function summaryText(s,r,meta){
   if(s.i0) t+=' Incluye un pago inicial de '+money(meta,s.i0)+'.';
   if(s.sv) t+=' Se considera un valor de salvamento de '+money(meta,s.sv)+' al final.';
   t+='<br>El valor presente '+((s.i0||s.sv)?'total ':'')+'equivalente es <strong>'+money(meta,r.PT)+'</strong> y el valor futuro, <strong>'+money(meta,r.FT)+'</strong>. Equivale a pagar una cuota fija de <strong>'+money(meta,r.Aeq)+'</strong> por '+uS(meta)+' durante '+s.n+' '+uP(meta)+'.';
+  if(s.nSolve) t+=' El número de pagos se obtuvo despejando n: se necesitan <strong>'+fmt(s.nSolve.exacto,4)+'</strong> '+uP(meta)+', es decir, <strong>'+s.n+'</strong> pagos enteros para alcanzar '+(s.nSolve.base==='P'?'un valor presente':'un valor futuro')+' de '+money(meta,s.nSolve.target)+'.';
   return t;
 }
 function inputsTable(s,r,meta){
@@ -348,31 +374,48 @@ function inputsTable(s,r,meta){
     ['Dato conocido',{A:'Primer pago A₁',P:'Valor presente P',F:'Valor futuro F'}[s.mode]+' = '+money(meta,s.amt)],
     ['Gradiente g',dec(s.g*100)+' % por '+uS(meta)],
     ['Tasa de interés i',dec(s.i*100)+' % por '+uS(meta)],
-    ['Número de pagos n',s.n+' '+uP(meta)],
+    ['Número de pagos n',s.n+' '+uP(meta)+(s.nSolve?' (calculado)':'')],
     ['Primer pago',s.hoy?'Hoy (período 0)':'Al final del período 1']
   ];
+  if(s.nSolve) rows.splice(2,0,[(s.nSolve.base==='P'?'Valor presente P':'Valor futuro F')+' (objetivo)',money(meta,s.nSolve.target)]);
   if(s.k>0) rows.push(['Pagos iguales previos',s.k+' períodos']);
   if(s.i0) rows.push(['Pago inicial',money(meta,s.i0)]);
   if(s.sv) rows.push(['Valor de salvamento',money(meta,s.sv)]);
   return '<table class="kv"><tbody>'+rows.map(a=>'<tr><th>'+a[0]+'</th><td>'+esc(a[1]).replace(/&amp;nbsp;/g,' ')+'</td></tr>').join('')+'</tbody></table>';
 }
 
+/* Cada tipo de problema entrega lo mismo: kpis, texto, datos, diagrama, proc(), graf, tabla y csv().
+   Pantalla, informe, impresión y CSV solo leen esto, sin saber qué modo se usó. */
+function vistas(){
+  const {tipo,s,r,meta}=state.res;
+  if(tipo!=='simple') return GGAvanzado.vistas(state.res,UI);
+  return {
+    kpis:buildKPIs(s,r,meta), texto:summaryText(s,r,meta), datos:inputsTable(s,r,meta), diagrama:diagram(s,r,meta),
+    proc:w=>buildProcedure(s,r,meta,w),
+    graf:'<h3>Pagos por '+uS(meta)+'</h3><div class="chart">'+chartBars(s,r,meta)+'</div><h3>Valor presente acumulado</h3><div class="chart">'+chartCum(s,r,meta)+'</div>',
+    tabla:buildTable(s,r,meta),
+    csv:()=>{ const rows=tableRows(s,r), c=x=>String(x.toFixed(6)).replace('.',','); let t='Periodo;Pago;Factor;Valor presente;Valor futuro;VP acumulado\r\n';
+      rows.forEach(w=>{ t+=[w.t,c(w.x),c(w.fac),c(w.pv),c(w.fu),c(w.acc)].join(';')+'\r\n'; }); return t; },
+    titulo:'Serie con gradiente geométrico', metodo:'Gradiente geométrico (valor del dinero en el tiempo)'
+  };
+}
+
 function buildReport(){
-  const {s,r,meta}=state.res;
+  const {meta}=state.res, v=vistas();
   const hoy=fechaLarga(meta.fecha);
   let h='<div class="doc-head"><div class="doc-brand"><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="'+C.teal+'"/><rect x="6" y="19" width="4" height="7" fill="#fff"/><rect x="12" y="15" width="4" height="11" fill="#fff"/><rect x="18" y="10" width="4" height="16" fill="#fff"/><rect x="24" y="5" width="4" height="21" fill="#f2b84b"/></svg><span>Informe de evaluación económica</span></div>';
-  h+='<h1>'+(meta.proyecto?esc(meta.proyecto):'Serie con gradiente geométrico')+'</h1>';
+  h+='<h1>'+(meta.proyecto?esc(meta.proyecto):v.titulo)+'</h1>';
   h+='<div class="meta">';
   if(meta.empresa) h+='<div><span>Empresa / cliente</span>'+esc(meta.empresa)+'</div>';
   if(meta.analista) h+='<div><span>Elaborado por</span>'+esc(meta.analista)+'</div>';
   if(hoy) h+='<div><span>Fecha</span>'+hoy+'</div>';
-  h+='<div><span>Método</span>Gradiente geométrico (valor del dinero en el tiempo)</div></div></div>';
-  h+='<h2>1. Resumen ejecutivo</h2><div class="kpis-r">'+buildKPIs(s,r,meta)+'</div><p class="lead">'+summaryText(s,r,meta)+'</p>';
-  h+='<h2>2. Datos del ejercicio</h2>'+inputsTable(s,r,meta);
-  h+='<h2>3. Diagrama de flujo</h2><div class="diagram">'+diagram(s,r,meta)+'</div>';
-  h+='<h2 class="pb">4. Procedimiento</h2>'+buildProcedure(s,r,meta,false);
-  h+='<h2 class="pb">5. Gráficas</h2><h3>Pagos por '+uS(meta)+'</h3><div class="chart">'+chartBars(s,r,meta)+'</div><h3>Valor presente acumulado</h3><div class="chart">'+chartCum(s,r,meta)+'</div>';
-  h+='<h2 class="pb">6. Tabla de flujos</h2>'+buildTable(s,r,meta);
+  h+='<div><span>Método</span>'+v.metodo+'</div></div></div>';
+  h+='<h2>1. Resumen ejecutivo</h2><div class="kpis-r">'+v.kpis+'</div><p class="lead">'+v.texto+'</p>';
+  h+='<h2>2. Datos del ejercicio</h2>'+v.datos;
+  h+='<h2>3. Diagrama de flujo</h2><div class="diagram">'+v.diagrama+'</div>';
+  h+='<h2 class="pb">4. Procedimiento</h2>'+v.proc(false);
+  h+='<h2 class="pb">5. Gráficas</h2>'+v.graf;
+  h+='<h2 class="pb">6. Tabla de flujos</h2>'+v.tabla;
   h+='<p class="foot">Documento generado con el Analizador de Gradiente Geométrico'+(hoy?' · '+hoy:'')+'. Los valores se calcularon con precisión completa y se muestran redondeados.</p>';
   return h;
 }
@@ -429,12 +472,12 @@ function setTab(name){
   ['resumen','proc','graf','tabla'].forEach(t=>{ $('tab-'+t).hidden=(t!==name); });
 }
 function renderAll(){
-  const {s,r,meta}=state.res;
-  $('kpis').innerHTML=buildKPIs(s,r,meta);
-  $('tab-resumen').innerHTML='<div class="rep"><h3>Resumen</h3><p class="lead">'+summaryText(s,r,meta)+'</p><h3>Datos del ejercicio</h3>'+inputsTable(s,r,meta)+'<h3>Diagrama de flujo</h3><div class="diagram">'+diagram(s,r,meta)+'</div></div>';
-  $('tab-proc').innerHTML='<div class="rep">'+buildProcedure(s,r,meta,true)+'</div>';
-  $('tab-graf').innerHTML='<div class="rep"><h3>Pagos por '+uS(meta)+'</h3><div class="chart">'+chartBars(s,r,meta)+'</div><h3>Valor presente acumulado</h3><div class="chart">'+chartCum(s,r,meta)+'</div></div>';
-  $('tab-tabla').innerHTML='<div class="rep">'+buildTable(s,r,meta)+'</div>';
+  const v=vistas();
+  $('kpis').innerHTML=v.kpis;
+  $('tab-resumen').innerHTML='<div class="rep"><h3>Resumen</h3><p class="lead">'+v.texto+'</p><h3>Datos del ejercicio</h3>'+v.datos+'<h3>Diagrama de flujo</h3><div class="diagram">'+v.diagrama+'</div></div>';
+  $('tab-proc').innerHTML='<div class="rep">'+v.proc(true)+'</div>';
+  $('tab-graf').innerHTML='<div class="rep">'+v.graf+'</div>';
+  $('tab-tabla').innerHTML='<div class="rep">'+v.tabla+'</div>';
   $('empty').hidden=true; $('results').hidden=false;
   ['btnProc','btnPrint'].forEach(id=>$(id).disabled=false);
   $('sumDl').setAttribute('aria-disabled','false');
@@ -442,7 +485,7 @@ function renderAll(){
 function showMsg(t,field){
   const m=$('msg'); m.textContent=t; m.hidden=false;
   document.querySelectorAll('input.bad').forEach(e=>e.classList.remove('bad'));
-  if(field && $(field)){ $(field).classList.add('bad'); if(field==='k'||field==='i0'||field==='sv') $('boxOpc').open=true; $(field).focus(); }
+  if(field && $(field)){ $(field).classList.add('bad'); $(field).focus(); }
 }
 function clearMsg(){ const m=$('msg'); m.hidden=true; m.textContent=''; document.querySelectorAll('input.bad').forEach(e=>e.classList.remove('bad')); }
 let toastT;
@@ -452,11 +495,17 @@ function run(silent){
   const rd=readForm();
   if(rd.error){ showMsg(rd.error,rd.field); return false; }
   clearMsg();
-  const r=calc(rd.s);
-  if(![r.f.Fp,r.f.Ff,r.K,r.A,r.PT,r.FT].every(isFinite)||r.A<=0){
-    showMsg('Con esos datos el cálculo no es posible (el primer pago resultante no es positivo). Revisa los valores ingresados.','amt'); return false;
+  let r;
+  if(rd.tipo==='simple'){
+    r=calc(rd.s);
+    if(![r.f.Fp,r.f.Ff,r.K,r.A,r.PT,r.FT].every(isFinite)||r.A<=0){
+      showMsg('Con esos datos el cálculo no es posible (el primer pago resultante no es positivo). Revisa los valores ingresados.','amt'); return false;
+    }
+  } else {
+    r=GGAvanzado.calcular(rd.tipo,rd.s);
+    if(r.error){ showMsg(r.error,r.field); return false; }
   }
-  state.res={s:rd.s,r,meta:rd.meta,raw:rd.raw};
+  state.res={tipo:rd.tipo,s:rd.s,r,meta:rd.meta,raw:rd.raw};
   renderAll(); saveTemp();
   if(!silent){ setTab('resumen'); if(window.matchMedia('(max-width:900px)').matches) $('results').scrollIntoView({behavior:'smooth'}); }
   return true;
@@ -466,7 +515,7 @@ function run(silent){
 function saveTemp(){
   try{
     const form={}; document.querySelectorAll('#frm input[type=text],#frm input[type=date],#frm select').forEach(e=>{form[e.id]=e.value;});
-    ['dir','mode','tim'].forEach(n=>{form['r_'+n]=val(n);});
+    GRUPOS.forEach(n=>{form['r_'+n]=val(n);});
     sessionStorage.setItem(STORE_KEY,JSON.stringify({form,calculado:true}));
   }catch(e){}
 }
@@ -475,20 +524,22 @@ function loadTemp(){
     const raw=sessionStorage.getItem(STORE_KEY); if(!raw) return false;
     const d=JSON.parse(raw); if(!d||!d.form) return false;
     Object.keys(d.form).forEach(id=>{ if(id.startsWith('r_')) return; const el=$(id); if(el) el.value=d.form[id]; });
-    ['dir','mode','tim'].forEach(n=>{ const v=d.form['r_'+n]; if(v){ const el=document.querySelector('input[name="'+n+'"][value="'+v+'"]'); if(el) el.checked=true; } });
+    GRUPOS.forEach(n=>{ const v=d.form['r_'+n]; if(v){ const el=document.querySelector('input[name="'+n+'"][value="'+v+'"]'); if(el) el.checked=true; } });
     syncLabels();
     return d.calculado?run(true):false;
   }catch(e){ return false; }
 }
 
 /* =====================  limpiar  ===================== */
+function resetCampos(){
+  document.querySelectorAll('#panSimple input[type=text],#panAvz input[type=text]').forEach(e=>{e.value='';});
+  const def={dir:'cre',hallar:'P',base:'P',tim:'fin',avz:'comb',cdir:'cre',idir:'cre',edir:'cre'};
+  Object.keys(def).forEach(n=>{ document.querySelector('input[name="'+n+'"][value="'+def[n]+'"]').checked=true; });
+  $('unidad').value='año'; $('a_unidad').value='año'; $('m_et').value='geo';
+}
+function hayDatos(){ return Array.from(document.querySelectorAll('#panSimple input[type=text],#panAvz input[type=text]')).some(e=>e.value.trim()!==''); }
 function limpiar(todo){
-  ['amt','g','i','n','k','i0','sv'].forEach(id=>{$(id).value='';});
-  $('ejemplo').value='';
-  document.querySelector('input[name="dir"][value="cre"]').checked=true;
-  document.querySelector('input[name="mode"][value="A"]').checked=true;
-  document.querySelector('input[name="tim"][value="fin"]').checked=true;
-  $('unidad').value='año';
+  resetCampos(); $('ejemplo').value='';
   if(todo){ ['empresa','proyecto','analista'].forEach(id=>{$(id).value='';}); $('moneda').value='$'; $('fecha').value=hoyISO(); }
   state.res=null;
   ['kpis','tab-resumen','tab-proc','tab-graf','tab-tabla'].forEach(id=>{$(id).innerHTML='';});
@@ -498,7 +549,8 @@ function limpiar(todo){
   $('sumDl').setAttribute('aria-disabled','true'); $('menuDl').open=false;
   clearMsg(); setTab('resumen'); syncLabels();
   try{ sessionStorage.removeItem(STORE_KEY); }catch(e){}
-  window.scrollTo({top:0,behavior:'smooth'}); $('amt').focus();
+  window.scrollTo({top:0,behavior:'smooth'});
+  $(val('modo')==='simple'?'amt':(val('avz')==='comb'?'c_i0':'m_n')).focus();
   toast('Listo para un nuevo ejercicio');
 }
 
@@ -528,31 +580,40 @@ function descargarHTML(){
 }
 function descargarCSV(){
   if(!state.res){ toast('Primero calcula un ejercicio'); return; }
-  const {s,r,meta}=state.res, rows=tableRows(s,r);
-  const c=x=>String(x.toFixed(6)).replace('.',',');
-  let t='Periodo;Pago;Factor;Valor presente;Valor futuro;VP acumulado\r\n';
-  rows.forEach(w=>{ t+=[w.t,c(w.x),c(w.fac),c(w.pv),c(w.fu),c(w.acc)].join(';')+'\r\n'; });
-  baja(nombreBase()+'-tabla.csv','﻿'+t,'text/csv;charset=utf-8'); toast('Tabla descargada');
+  baja(nombreBase()+'-tabla.csv','\ufeff'+vistas().csv(),'text/csv;charset=utf-8'); toast('Tabla descargada');
 }
 
 /* =====================  ejemplos y conversor  ===================== */
 const EJ={
-  ej17:{dir:'cre',mode:'A',amt:'500',g:'20',i:'10',n:'8',k:'',i0:'',sv:'',tim:'fin',proyecto:'Ejercicio 17, pág. 27'},
-  ej18:{dir:'cre',mode:'A',amt:'1900',g:'11',i:'12',n:'8',k:'',i0:'9000',sv:'1500',tim:'fin',proyecto:'Ejercicio 18, pág. 27'},
-  ej19:{dir:'cre',mode:'A',amt:'7000',g:'5',i:'15',n:'10',k:'',i0:'',sv:'',tim:'fin',proyecto:'Ejercicio 19'},
-  pag42:{dir:'cre',mode:'F',amt:'30000',g:'15',i:'10',n:'16',k:'',i0:'',sv:'',tim:'fin',proyecto:'Pág. 42, ejercicio 1'},
-  dec:{dir:'dec',mode:'A',amt:'130000',g:'3',i:'12',n:'8',k:'',i0:'',sv:'',tim:'fin',proyecto:'Gradiente decreciente'},
-  maq:{dir:'cre',mode:'A',amt:'14900',g:'12',i:'18',n:'10',k:'4',i0:'35000',sv:'',tim:'fin',proyecto:'Máquina, ejercicio 5 del libro'},
-  p45:{dir:'cre',mode:'A',amt:'9000',g:'20',i:'10',n:'8',k:'',i0:'45000',sv:'',tim:'fin',proyecto:'Inversión inicial con gradiente'}
+  /* ----- modo simple ----- */
+  lib1:{modo:'simple',dir:'cre',hallar:'P',amt:'500000',g:'8',i:'6',n:'5',tim:'fin',proyecto:'Libro, ejercicio 1: planta de energía'},
+  lib2:{modo:'simple',dir:'cre',hallar:'A',base:'F',amt:'1000000',g:'6',i:'8',n:'20',tim:'fin',proyecto:'Libro, ejercicio 2: cuenta de jubilación'},
+  ej17:{modo:'simple',dir:'cre',hallar:'P',amt:'500',g:'20',i:'10',n:'8',tim:'fin',proyecto:'Ejercicio 17, pág. 27'},
+  ej19:{modo:'simple',dir:'cre',hallar:'F',amt:'7000',g:'5',i:'15',n:'10',tim:'fin',proyecto:'Ejercicio 19'},
+  pag42:{modo:'simple',dir:'cre',hallar:'A',base:'F',amt:'30000',g:'15',i:'10',n:'16',tim:'fin',proyecto:'Pág. 42, ejercicio 1'},
+  prop2:{modo:'simple',dir:'cre',hallar:'n',base:'F',amt:'1500',amt2:'30000',g:'15',i:'10',tim:'fin',proyecto:'Pág. 42, ejercicio 2: ¿cuánto tiempo?'},
+  dec:{modo:'simple',dir:'dec',hallar:'P',amt:'130000',g:'3',i:'12',n:'8',tim:'fin',proyecto:'Gradiente decreciente'},
+  bonos:{modo:'simple',dir:'cre',hallar:'P',amt:'100000',g:'20',i:'12',n:'7',tim:'fin',proyecto:'Bonos: 2 % de las ventas'},
+  /* ----- modo avanzado: combinado ----- */
+  ej18:{modo:'avanzado',avz:'comb',cdir:'cre',c_i0:'9000',c_s:'1',c_n:'8',c_a1:'1900',c_g:'11',c_sv:'1500',a_i:'12',proyecto:'Ejercicio 18, pág. 27'},
+  maq:{modo:'avanzado',avz:'comb',cdir:'cre',c_i0:'35000',c_ac:'14900',c_s:'5',c_n:'10',c_a1:'16688',c_g:'12',a_i:'18',proyecto:'Máquina, ejercicio 5 del libro'},
+  p45:{modo:'avanzado',avz:'comb',cdir:'cre',c_i0:'45000',c_s:'1',c_n:'8',c_a1:'9000',c_g:'20',a_i:'10',proyecto:'Inversión inicial con gradiente'},
+  adit:{modo:'avanzado',avz:'comb',cdir:'cre',c_i0:'39000',c_ac:'7000',c_s:'5',c_n:'13',c_a1:'7000',c_g:'15',a_i:'15',proyecto:'Aditivo químico'},
+  olivares:{modo:'avanzado',avz:'comb',cdir:'cre',c_ac:'27500',c_s:'3',c_n:'21',c_a1:'27500',c_g:'12',a_i:'9',proyecto:'Sr. Olivares: becas'},
+  /* ----- modo avanzado: ingresos vs egresos ----- */
+  ingeg:{modo:'avanzado',avz:'cmp',idir:'cre',m_n:'48',m_ia:'30000',m_ig:'3',m_et:'arit',m_ea:'15000',m_gar:'1000',a_i:'1',a_unidad:'mes',proyecto:'Ingresos vs egresos (mensual)'}
 };
-function cargarEjemplo(key){
-  const p=EJ[key]; if(!p) return;
-  document.querySelector('input[name="dir"][value="'+p.dir+'"]').checked=true;
-  document.querySelector('input[name="mode"][value="'+p.mode+'"]').checked=true;
-  document.querySelector('input[name="tim"][value="'+p.tim+'"]').checked=true;
-  ['amt','g','i','n','k','i0','sv'].forEach(id=>{$(id).value=p[id];});
-  $('proyecto').value=p.proyecto; $('unidad').value='año';
-  if(p.k) $('boxOpc').open=true; else if(p.i0||p.sv) $('boxOpc').open=true;
+function cargarEjemplo(key){ aplicarDatos(EJ[key]); }
+/* Llena el formulario con un objeto de datos (mismo formato que EJ) y calcula.
+   También lo usa la pantalla de inicio (inicio.js) a través de window.GGApp. */
+function aplicarDatos(p){
+  if(!p) return;
+  resetCampos();
+  Object.keys(p).forEach(k=>{
+    if(GRUPOS.includes(k)){ const el=document.querySelector('input[name="'+k+'"][value="'+p[k]+'"]'); if(el) el.checked=true; }
+    else if($(k)) $(k).value=p[k];
+  });
+  if(p.modo==='simple') $('unidad').value='año';
   syncLabels(); run();
 }
 function conv(){
@@ -563,11 +624,23 @@ function conv(){
   $('tn_out').textContent=isFinite(per)?'Por período = '+fmt(per,4)+' % · efectiva anual = '+fmt(ef,4)+' %':'—';
   conv.a=a; conv.per=per;
 }
-function useRate(v){ if(isFinite(v)){ $('i').value=String(+v.toFixed(6)).replace('.',','); toast('Tasa i actualizada'); $('i').focus(); } }
+function useRate(v){ if(isFinite(v)){ const id=val('modo')==='simple'?'i':'a_i'; $(id).value=String(+v.toFixed(6)).replace('.',','); toast('Tasa i actualizada'); $(id).focus(); } }
 
 function syncLabels(){
-  const mode=val('mode'), k=num($('k').value||'0');
-  $('amtLbl').textContent=({A:(k>0?'Pago uniforme A (primeros k períodos)':'Primer pago A₁'),P:'Valor presente total P (período 0)',F:'Valor futuro total F (período n)'})[mode];
+  const simple=val('modo')==='simple';
+  $('panSimple').hidden=!simple; $('panAvz').hidden=simple;
+  if(simple){
+    const h=val('hallar'), b=val('base');
+    const P='Valor presente total P (período 0)', F='Valor futuro total F (período n)';
+    $('fsBase').hidden=!(h==='A'||h==='n');
+    $('amtLbl').textContent=h==='A'?(b==='P'?P:F):'Primer pago A₁';
+    $('amt2Wrap').hidden=h!=='n'; $('amt2Lbl').textContent=b==='P'?P:F;
+    $('nWrap').hidden=h==='n';
+  } else {
+    const t=val('avz'), et=$('m_et').value;
+    $('avComb').hidden=t!=='comb'; $('avCmp').hidden=t!=='cmp';
+    $('wEgGeo').hidden=et!=='geo'; $('wEgAr').hidden=et!=='arit';
+  }
 }
 function hoyISO(){ const d=new Date(); const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
 
@@ -576,8 +649,8 @@ const st=document.createElement('style'); st.id='repStyle'; st.textContent=REPOR
 $('fecha').value=hoyISO();
 
 $('frm').addEventListener('submit',e=>{ e.preventDefault(); run(); });
-document.querySelectorAll('input[name="mode"]').forEach(e=>e.addEventListener('change',syncLabels));
-$('k').addEventListener('input',syncLabels);
+['modo','hallar','base','avz'].forEach(n=>document.querySelectorAll('input[name="'+n+'"]').forEach(e=>e.addEventListener('change',syncLabels)));
+$('m_et').addEventListener('change',syncLabels);
 $('ejemplo').addEventListener('change',e=>{ if(e.target.value) cargarEjemplo(e.target.value); });
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 $('btnProc').addEventListener('click',()=>{ setTab('proc'); $('tab-proc').scrollIntoView({behavior:'smooth',block:'start'}); });
@@ -587,7 +660,7 @@ $('dlCsv').addEventListener('click',()=>{ $('menuDl').open=false; descargarCSV()
 $('sumDl').addEventListener('click',e=>{ if(!state.res){ e.preventDefault(); toast('Primero calcula un ejercicio'); } });
 document.addEventListener('click',e=>{ const m=$('menuDl'); if(m.open && !m.contains(e.target)) m.open=false; });
 $('btnClear').addEventListener('click',()=>{
-  if(!state.res && !$('amt').value && !$('g').value && !$('i').value && !$('n').value){ limpiar(false); return; }
+  if(!state.res && !hayDatos()){ limpiar(false); return; }
   $('chkAll').checked=false; $('dlgClear').showModal();
 });
 $('dlgClear').addEventListener('close',()=>{ if($('dlgClear').returnValue==='ok') limpiar($('chkAll').checked); });
@@ -596,6 +669,16 @@ document.querySelectorAll('#boxConv select').forEach(e=>e.addEventListener('chan
 $('ta_use').addEventListener('click',()=>useRate(conv.a));
 $('tn_use').addEventListener('click',()=>useRate(conv.per));
 document.querySelectorAll('#frm input').forEach(e=>e.addEventListener('input',()=>{ e.classList.remove('bad'); }));
+
+/* Funciones de apoyo que usa el modo avanzado (js/modo-avanzado.js) para dibujar con el mismo estilo */
+const UI={num,fmt,dec,fr,br,pw,esc,cap,money,niceScale,short,C,uS,uP,val};
+/* Punto de entrada para la pantalla de inicio (inicio.js) */
+window.GGApp={ aplicarDatos };
+/* Versión sin gradiente aritmético: js/config.js → ARITMETICA = false */
+if(typeof ARITMETICA!=='undefined' && !ARITMETICA){
+  $('m_et').querySelector('option[value="arit"]').remove();
+  const o=$('optIngEg'); if(o) o.remove();
+}
 
 conv(); syncLabels(); loadTemp();
 
